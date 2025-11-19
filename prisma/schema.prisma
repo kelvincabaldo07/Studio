@@ -1,0 +1,258 @@
+// Prisma schema for multi-tenant photography studio platform
+// Datasource and generator are kept minimal for illustration.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Studio {
+  id              String   @id @default(uuid())
+  name            String
+  slug            String   @unique
+  logoUrl         String?
+  primaryColor    String
+  secondaryColor  String
+  accentColor     String
+  backgroundColor String
+  textColor       String
+  headingFont     String
+  bodyFont        String
+  borderRadius    String
+  customDomain    String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  users           User[]
+  services        Service[]
+  customers       Customer[]
+  bookings        Booking[]
+  interactions    Interaction[]
+  invoices        Invoice[]
+  payments        Payment[]
+  expenses        Expense[]
+  accounts        Account[]
+  journalEntries  JournalEntry[]
+  customerTags    CustomerTag[]
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String?
+  role      Role
+  studioId  String?
+  studio    Studio?  @relation(fields: [studioId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  interactions Interaction[] @relation("InteractionCreator")
+  payments     Payment[]      @relation("PaymentCreator")
+  expenses     Expense[]      @relation("ExpenseCreator")
+  journalEntries JournalEntry[] @relation("JournalCreator")
+}
+
+enum Role {
+  SUPER_ADMIN
+  STUDIO_ADMIN
+  STAFF
+  CUSTOMER
+}
+
+model Service {
+  id          String  @id @default(uuid())
+  studioId    String
+  studio      Studio  @relation(fields: [studioId], references: [id])
+  name        String
+  description String
+  durationMin Int
+  basePrice   Int
+  category    String
+  isActive    Boolean @default(true)
+  bookings    Booking[]
+}
+
+model Customer {
+  id             String   @id @default(uuid())
+  studioId       String
+  studio         Studio   @relation(fields: [studioId], references: [id])
+  name           String
+  email          String
+  phone          String?
+  notes          String?
+  marketingOptIn Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  bookings       Booking[]
+  interactions   Interaction[]
+  invoices       Invoice[]
+  tags           CustomerTagLink[]
+}
+
+model Booking {
+  id            String   @id @default(uuid())
+  studioId      String
+  studio        Studio   @relation(fields: [studioId], references: [id])
+  serviceId     String
+  service       Service  @relation(fields: [serviceId], references: [id])
+  customerId    String?
+  customer      Customer? @relation(fields: [customerId], references: [id])
+  customerName  String
+  customerEmail String
+  customerPhone String?
+  startDateTime DateTime
+  endDateTime   DateTime
+  status        String
+  source        String
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  invoice Invoice?
+}
+
+model Interaction {
+  id         String   @id @default(uuid())
+  studioId   String
+  studio     Studio   @relation(fields: [studioId], references: [id])
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id])
+  type       String
+  subject    String
+  body       String
+  createdBy  String
+  creator    User     @relation("InteractionCreator", fields: [createdBy], references: [id])
+  createdAt  DateTime @default(now())
+}
+
+model CustomerTag {
+  id       String   @id @default(uuid())
+  studioId String
+  studio   Studio   @relation(fields: [studioId], references: [id])
+  name     String
+
+  links    CustomerTagLink[]
+
+  @@unique([studioId, name])
+}
+
+model CustomerTagLink {
+  customerId String
+  tagId      String
+  customer   Customer @relation(fields: [customerId], references: [id])
+  tag        CustomerTag @relation(fields: [tagId], references: [id])
+
+  @@id([customerId, tagId])
+}
+
+model Invoice {
+  id             String   @id @default(uuid())
+  studioId       String
+  studio         Studio   @relation(fields: [studioId], references: [id])
+  bookingId      String?
+  booking        Booking? @relation(fields: [bookingId], references: [id])
+  customerId     String?
+  customer       Customer? @relation(fields: [customerId], references: [id])
+  invoiceNumber  String
+  issueDate      DateTime
+  dueDate        DateTime?
+  status         String
+  currency       String
+  subtotal       Int
+  taxAmount      Int
+  total          Int
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  lines    InvoiceLine[]
+  payments Payment[]
+  @@unique([studioId, invoiceNumber])
+}
+
+model InvoiceLine {
+  id          String  @id @default(uuid())
+  invoiceId   String
+  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  description String
+  quantity    Int
+  unitPrice   Int
+  lineTotal   Int
+}
+
+model Payment {
+  id           String   @id @default(uuid())
+  studioId     String
+  studio       Studio   @relation(fields: [studioId], references: [id])
+  invoiceId    String
+  invoice      Invoice  @relation(fields: [invoiceId], references: [id])
+  amount       Int
+  paymentDate  DateTime
+  method       String
+  reference    String?
+  createdAt    DateTime @default(now())
+  createdBy    String
+  creator      User     @relation("PaymentCreator", fields: [createdBy], references: [id])
+
+  journalEntry JournalEntry?
+}
+
+model Expense {
+  id          String   @id @default(uuid())
+  studioId    String
+  studio      Studio   @relation(fields: [studioId], references: [id])
+  date        DateTime
+  description String
+  amount      Int
+  category    String
+  vendor      String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  createdBy   String
+  creator     User     @relation("ExpenseCreator", fields: [createdBy], references: [id])
+
+  journalEntry JournalEntry?
+}
+
+model Account {
+  id       String   @id @default(uuid())
+  studioId String
+  studio   Studio   @relation(fields: [studioId], references: [id])
+  code     String
+  name     String
+  type     String
+  isActive Boolean @default(true)
+
+  journalLines JournalLine[]
+
+  @@unique([studioId, code])
+}
+
+model JournalEntry {
+  id          String   @id @default(uuid())
+  studioId    String
+  studio      Studio   @relation(fields: [studioId], references: [id])
+  date        DateTime
+  description String
+  createdAt   DateTime @default(now())
+  createdBy   String
+  creator     User     @relation("JournalCreator", fields: [createdBy], references: [id])
+
+  lines JournalLine[]
+  payment Payment?
+  expense Expense?
+}
+
+model JournalLine {
+  id             String   @id @default(uuid())
+  journalEntryId String
+  journalEntry   JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+  accountId      String
+  account        Account @relation(fields: [accountId], references: [id])
+  debit          Int
+  credit         Int
+}
